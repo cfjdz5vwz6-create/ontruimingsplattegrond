@@ -19,6 +19,7 @@ contextBridge.exposeInMainWorld('desktop', {
   recentProjects: inv('project:recent'),
   pickFile: inv('file:pick'),
   exportPdf: inv('pdf:export'),
+  aiDetect: inv('ai:detect'),
   on: (channel, fn) => {
     const allowed = ['app:request-close', 'app:open-file', 'project:lock-lost'];
     if (!allowed.includes(channel)) return;

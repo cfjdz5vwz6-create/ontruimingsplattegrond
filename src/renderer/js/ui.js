@@ -35,7 +35,11 @@ export function modal({ title, body, buttons = [{ label: 'OK', value: true, prim
       if (e.key === 'Escape') { e.stopPropagation(); close(dismissValue); }
       if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'BUTTON') {
         const p = buttons.find((b) => b.primary);
-        if (p) { e.preventDefault(); e.stopPropagation(); close(typeof p.value === 'function' ? p.value() : p.value); }
+        if (p) {
+          e.preventDefault(); e.stopPropagation();
+          const v = typeof p.value === 'function' ? p.value() : p.value;
+          if (v !== undefined) close(v);
+        }
       }
     };
     box.append(el('h2', {}, title || ''));

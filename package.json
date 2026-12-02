@@ -1,7 +1,7 @@
 {
   "name": "ontruimingsplattegrond",
   "productName": "Ontruimingsplattegrond",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Ontruimingsplattegronden maken volgens NEN 1414 / NEN-EN-ISO 7010",
   "main": "src/main/main.js",
   "author": "Hans",
@@ -54,5 +54,8 @@
   "devDependencies": {
     "electron": "^45.6.0",
     "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0"
   }
 }

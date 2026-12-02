@@ -186,3 +186,13 @@ ul.checks li.ok b { color: var(--green); }
 #toast.warn { background: #92400e; }
 #toast.error { background: #991b1b; }
 .fatal { position: fixed; inset: 20px; background: #fff; color: #900; padding: 20px; overflow: auto; z-index: 999; }
+
+/* Automatisch plan */
+.autoplan { display: grid; grid-template-columns: 1fr 300px; gap: 14px; height: 72vh; }
+.ap-view { background: #e5e7eb; border-radius: 6px; min-height: 0; overflow: hidden; }
+.ap-svg { width: 100%; height: 100%; display: block; cursor: crosshair; background: #fff; }
+.ap-marker { cursor: pointer; }
+.ap-start { cursor: pointer; stroke: #fff; }
+.ap-side { overflow-y: auto; }
+.ap-step h3 { margin-top: 0; }
+.warn-note { background: #fff4d6; color: #8a5a00; padding: 8px 10px; border-radius: 6px; }

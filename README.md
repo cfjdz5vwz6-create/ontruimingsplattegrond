@@ -16,6 +16,7 @@ Download de nieuwste `Ontruimingsplattegrond-Setup-x.y.z.exe` (tabblad **Actions
 4. **Vluchtroute**: knop *Vluchtroute* (R), klik punt voor punt naar de uitgang, dubbelklik of Enter om af te ronden. Shift = hoeken van 45°. Groene pijlen komen er automatisch op vaste afstanden in.
 5. **Sjabloon**: bedrijfsnaam, logo, contactgegevens, papierformaat, instructietekst.
 6. **Controleren** en **PDF exporteren**.
+7. **Automatisch plan** (voorstel): het programma zoekt openingen in de buitenmuur als mogelijke uitgangen. Met een API-sleutel van Anthropic (Instellingen ⚙) kan het ook met AI uitgangen, nooduitgangen en trappen herkennen (internet nodig). Je keurt de voorstellen goed of verschuift ze, en het programma berekent vanuit elke ruimte de kortste route naar de dichtstbijzijnde uitgang. Alles blijft daarna los bewerkbaar; Ctrl+Z draait het hele voorstel in één keer terug.
 
 Ongedaan maken: Ctrl+Z, opnieuw: Ctrl+Y.
 
