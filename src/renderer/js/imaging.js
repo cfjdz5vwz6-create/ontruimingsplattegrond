@@ -199,6 +199,68 @@ export function thicken(bin, w, h) {
 }
 
 /**
+ * Draait een beeld over een kleine hoek (graden, met de klok mee positief)
+ * rond het midden. Zelfde afmetingen; lege hoeken worden wit.
+ */
+export function rotateFine(src, w, h, channels, deg) {
+  if (!deg) return src;
+  const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+  const cx = w / 2, cy = h / 2;
+  const out = new Uint8ClampedArray(w * h * channels);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      // inverse rotatie: bronpunt
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+      const sx = c * dx + s * dy + cx - 0.5, sy = -s * dx + c * dy + cy - 0.5;
+      const o = (y * w + x) * channels;
+      if (sx < 0 || sy < 0 || sx > w - 1 || sy > h - 1) { for (let k = 0; k < channels; k++) out[o + k] = 255; continue; }
+      const x0 = Math.floor(sx), y0 = Math.floor(sy), x1 = Math.min(w - 1, x0 + 1), y1 = Math.min(h - 1, y0 + 1);
+      const fx = sx - x0, fy = sy - y0;
+      for (let k = 0; k < channels; k++) {
+        const p00 = src[(y0 * w + x0) * channels + k], p10 = src[(y0 * w + x1) * channels + k];
+        const p01 = src[(y1 * w + x0) * channels + k], p11 = src[(y1 * w + x1) * channels + k];
+        out[o + k] = (p00 * (1 - fx) + p10 * fx) * (1 - fy) + (p01 * (1 - fx) + p11 * fx) * fy;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Bepaalt hoe scheef een tekening staat (graden). Zoekt de hoek waarbij de
+ * lijnen het best horizontaal en verticaal liggen. Geeft de hoek terug
+ * waarover je moet draaien (rotateFine) om de tekening recht te zetten.
+ */
+export function detectSkew(g, w, h, maxAngle = 15) {
+  const bin = adaptiveThreshold(g, w, h, 15);
+  const xs = [], ys = [];
+  const step = Math.max(1, Math.round(Math.sqrt((w * h) / 250000)));
+  for (let y = 0; y < h; y += step) for (let x = 0; x < w; x += step) if (bin[y * w + x]) { xs.push(x - w / 2); ys.push(y - h / 2); }
+  if (xs.length < 50) return 0;
+  const n = xs.length;
+  const R = Math.ceil(Math.hypot(w, h) / 2) + 2;
+  const binsY = new Float64Array(2 * R + 1), binsX = new Float64Array(2 * R + 1);
+  const score = (deg) => {
+    const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    binsY.fill(0); binsX.fill(0);
+    for (let i = 0; i < n; i++) {
+      // punt na draaien over `deg`
+      const rx = c * xs[i] - s * ys[i], ry = s * xs[i] + c * ys[i];
+      binsY[Math.round(ry) + R]++;
+      binsX[Math.round(rx) + R]++;
+    }
+    let sc = 0;
+    for (let i = 0; i < binsY.length; i++) sc += binsY[i] * binsY[i] + binsX[i] * binsX[i];
+    return sc;
+  };
+  let best = 0, bs = -1;
+  for (let d = -maxAngle; d <= maxAngle + 1e-9; d += 0.5) { const sc = score(d); if (sc > bs) { bs = sc; best = d; } }
+  const coarse = best;
+  for (let d = coarse - 0.5; d <= coarse + 0.5 + 1e-9; d += 0.05) { const sc = score(d); if (sc > bs) { bs = sc; best = d; } }
+  return Math.round(best * 100) / 100;
+}
+
+/**
  * Volledige opschoonstap.
  * params: { quad, rotate (0/90/180/270), mode: 'origineel'|'grijs'|'zwartwit',
  *           brightness, contrast, sensitivity, despeckle, thicken, lineGray }
@@ -213,10 +275,11 @@ export function processImage(img, params) {
   ow = Math.max(1, Math.round(ow * f)); oh = Math.max(1, Math.round(oh * f));
   const mode = params.mode || 'zwartwit';
   let w = ow, h = oh, rgba;
+  const angle = params.angle || 0;
   if (mode === 'origineel') {
-    rgba = warp(data, sw, sh, 4, quad, ow, oh);
+    rgba = rotateFine(warp(data, sw, sh, 4, quad, ow, oh), ow, oh, 4, angle);
   } else {
-    let g = warp(toGray(img), sw, sh, 1, quad, ow, oh);
+    let g = rotateFine(warp(toGray(img), sw, sh, 1, quad, ow, oh), ow, oh, 1, angle);
     g = autoLevels(g);
     g = brightnessContrast(g, params.brightness, params.contrast);
     rgba = new Uint8ClampedArray(w * h * 4);

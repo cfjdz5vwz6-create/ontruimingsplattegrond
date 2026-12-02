@@ -10,10 +10,11 @@ Download de nieuwste `Ontruimingsplattegrond-Setup-x.y.z.exe` (tabblad **Actions
 - nieuwere versies openen altijd oudere projectbestanden (zie `migrateProject` in `src/renderer/js/model.js`).
 
 ## Werken met het programma
-1. **Ondergrond inladen**: PDF of foto. In het venster *Ondergrond opschonen* sleep je de vier hoekpunten naar de hoeken van de tekening (of klik *Automatisch zoeken*), draai je per 90° en kies je *Zwart-wit* met gevoeligheid en vlekjesfilter.
+1. **Ondergrond inladen**: PDF of foto. In het venster *Ondergrond opschonen* sleep je de vier hoekpunten naar de hoeken van de tekening (of klik *Automatisch zoeken*), draai je per 90°, zet je een scheve tekening recht met de schuifregelaar *Rechtzetten* of de knop *Automatisch rechtzetten*, en kies je *Zwart-wit* met gevoeligheid en vlekjesfilter.
 2. **Draaien**: knoppen ⟲/⟳ of de schuifregelaar rechts (vrije hoek). Symbolen en teksten blijven rechtop.
 3. **Symbolen**: sleep ze vanuit de linker zijbalk op de tekening, of klik een symbool en klik op de tekening (Shift+klik = meerdere). Verplaatsen door slepen, schalen met het hoekje, Ctrl+D dupliceren, Ctrl+slepen kopie, Delete verwijderen. Eigen symbolen (SVG/PNG) toevoegen onderaan de lijst.
-4. **Vluchtroute**: knop *Vluchtroute* (R), klik punt voor punt naar de uitgang, dubbelklik of Enter om af te ronden. Shift = hoeken van 45°. Groene pijlen komen er automatisch op vaste afstanden in.
+4. **Vluchtroute**: knop *Vluchtroute* (R), klik punt voor punt naar de uitgang, dubbelklik of Enter om af te ronden. Met *Rechte lijnen* aan gaat alles horizontaal/verticaal (Shift = vrij). Met *Routes rechttrekken* (of *Rechttrekken* bij een geselecteerde route) maak je scheef getekende routes in één keer recht. Groene pijlen komen er automatisch op vaste afstanden in.
+   - **Gum** (G): veeg teksten of details uit de ondergrond weg, of sleep met *Rechthoek wissen* een vak wit. Ctrl+Z maakt het ongedaan.
 5. **Sjabloon**: bedrijfsnaam, logo, contactgegevens, papierformaat, instructietekst.
 6. **Controleren** en **PDF exporteren**.
 7. **Automatisch plan** (voorstel): het programma zoekt openingen in de buitenmuur als mogelijke uitgangen. Met een API-sleutel van Anthropic (Instellingen ⚙) kan het ook met AI uitgangen, nooduitgangen en trappen herkennen (internet nodig). Je keurt de voorstellen goed of verschuift ze, en het programma berekent vanuit elke ruimte de kortste route naar de dichtstbijzijnde uitgang. Alles blijft daarna los bewerkbaar; Ctrl+Z draait het hele voorstel in één keer terug.

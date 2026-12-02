@@ -196,3 +196,7 @@ ul.checks li.ok b { color: var(--green); }
 .ap-side { overflow-y: auto; }
 .ap-step h3 { margin-top: 0; }
 .warn-note { background: #fff4d6; color: #8a5a00; padding: 8px 10px; border-radius: 6px; }
+
+.tb-check { display: flex; align-items: center; gap: 4px; padding: 0 6px; cursor: pointer; white-space: nowrap; }
+.page-svg[data-tool=erase] { cursor: cell; }
+body.readonly [data-tool=erase], body.readonly #btn-straighten-all { pointer-events: none; opacity: .45; }

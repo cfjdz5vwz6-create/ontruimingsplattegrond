@@ -37,7 +37,8 @@ export class Editor {
     defs.append(clip);
     this.gBg = svgEl('g', { 'clip-path': 'url(#frame-clip)' });
     this.bgImg = svgEl('image', { preserveAspectRatio: 'none' });
-    this.gBg.append(this.bgImg);
+    this.gErase = svgEl('g', { class: 'g-erase' });
+    this.gBg.append(this.bgImg, this.gErase);
     this.gItems = svgEl('g', { class: 'g-items' });
     this.gFrame = svgEl('g', { class: 'g-frame' });
     this.gSel = svgEl('g', { class: 'g-sel' });
@@ -76,6 +77,7 @@ export class Editor {
       this.bgImg.setAttribute('width', P.bg.width);
       this.bgImg.setAttribute('height', P.bg.height);
       this.bgImg.setAttribute('transform', P.bg.transform);
+      this.gErase.setAttribute('transform', P.bg.transform);
       this.bgImg.style.display = '';
     } else {
       this.bgImg.style.display = 'none';
@@ -240,6 +242,7 @@ export class Editor {
     this.tool = tool;
     this.placeSymbolId = symbolId;
     this.svg.dataset.tool = tool;
+    this.renderDraft();
     this.app.toolChanged(tool, symbolId);
   }
 
@@ -270,13 +273,17 @@ export class Editor {
   }
 
   snapPoint(world, shift) {
-    if (!shift || !this.draft || !this.draft.length) return world;
+    if (!this.draft || !this.draft.length) return world;
+    // "Rechte lijnen" aan: alleen horizontaal/verticaal (Shift = vrij).
+    // Uit: vrij tekenen (Shift = stappen van 45 graden).
+    const straight = this.app.straightLines();
+    if (straight ? shift : !shift) return world;
     const view = this._parts.view;
     const last = this.draft[this.draft.length - 1];
     const [lx, ly] = view.toPage(last[0], last[1]);
     const [px, py] = view.toPage(world[0], world[1]);
     const ang = Math.atan2(py - ly, px - lx);
-    const step = Math.PI / 4;
+    const step = straight ? Math.PI / 2 : Math.PI / 4;
     const a = Math.round(ang / step) * step;
     const d = Math.hypot(px - lx, py - ly);
     return view.toWorld(lx + Math.cos(a) * d, ly + Math.sin(a) * d);
@@ -356,6 +363,16 @@ export class Editor {
       this.app.addSymbolAt(this.placeSymbolId, x, y, { keepTool: e.shiftKey });
       return;
     }
+    if (this.tool === 'erase' && !ro) {
+      const floor = this.app.floor();
+      if (!floor.background) return;
+      const w = this.toWorld(e);
+      const width = this.app.eraseSettings().size / this._parts.view.scale;
+      this.drag = { kind: 'erase', mode: this.app.eraseSettings().mode, points: [w], start: w, width, moved: true };
+      this.svg.setPointerCapture(e.pointerId);
+      this.renderErase();
+      return;
+    }
     if (this.tool === 'bgmove' && !ro) {
       const floor = this.app.floor();
       this.drag = { kind: 'bg', start: this.toPage(e), view: { ...floor.view }, moved: false };
@@ -408,6 +425,13 @@ export class Editor {
   }
 
   onMove(e) {
+    if (this.tool === 'erase') this.renderEraseCursor(e);
+    if (this.drag && this.drag.kind === 'erase') {
+      const w = this.toWorld(e);
+      if (this.drag.mode === 'rect') this.drag.end = w; else this.drag.points.push(w);
+      this.renderErase();
+      return;
+    }
     if (!this.drag) {
       if (this.tool === 'route' && this.draft) this.renderDraft(this.snapPoint(this.toWorld(e), e.shiftKey));
       return;
@@ -481,11 +505,40 @@ export class Editor {
     try { this.svg.releasePointerCapture(e.pointerId); } catch (_) { /* */ }
     if (!d) return;
     if (d.kind === 'pan') return;
+    if (d.kind === 'erase') {
+      const shape = d.mode === 'rect'
+        ? (d.end ? { kind: 'rect', x1: d.start[0], y1: d.start[1], x2: d.end[0], y2: d.end[1] } : null)
+        : { kind: 'brush', points: d.points, width: d.width };
+      if (shape) this.app.applyErase(shape).then(() => { this.gErase.innerHTML = ''; });
+      else this.gErase.innerHTML = '';
+      return;
+    }
     if (d.moved) {
       const labels = { move: 'Verplaatsen', scale: 'Schalen', rotate: 'Draaien', vertex: 'Route aanpassen', bg: 'Ondergrond verschuiven' };
       this.app.commit(d.label || labels[d.kind] || 'Wijzigen');
       this.app.selectionChanged();
     }
+  }
+
+  renderErase() {
+    const d = this.drag;
+    this.gErase.innerHTML = '';
+    if (!d || d.kind !== 'erase') return;
+    if (d.mode === 'rect') {
+      if (!d.end) return;
+      const x = Math.min(d.start[0], d.end[0]), y = Math.min(d.start[1], d.end[1]);
+      this.gErase.append(svgEl('rect', { x, y, width: Math.abs(d.end[0] - d.start[0]), height: Math.abs(d.end[1] - d.start[1]), fill: '#fff', stroke: '#e11d48', 'stroke-width': 2, 'stroke-dasharray': '6 4', 'vector-effect': 'non-scaling-stroke' }));
+    } else {
+      const pts = d.points.length === 1 ? [d.points[0], [d.points[0][0] + 0.01, d.points[0][1]]] : d.points;
+      this.gErase.append(svgEl('polyline', { points: pts.map((p) => p.join(',')).join(' '), fill: 'none', stroke: '#fff', 'stroke-width': d.width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    }
+  }
+
+  renderEraseCursor(e) {
+    if (this.app.eraseSettings().mode !== 'brush') { this.gDraft.innerHTML = ''; return; }
+    const [px, py] = this.toPage(e);
+    this.gDraft.innerHTML = '';
+    this.gDraft.append(svgEl('circle', { cx: px, cy: py, r: this.app.eraseSettings().size / 2, fill: 'none', stroke: '#e11d48', 'stroke-width': this.pxMm() * 1.2 }));
   }
 
   removeVertex(i) {

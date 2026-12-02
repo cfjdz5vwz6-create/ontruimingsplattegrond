@@ -88,3 +88,26 @@ test('controle meldt ontbrekende onderdelen; legenda en export werken', () => {
   const pr = pruneProject(p);
   assert.deepEqual(Object.keys(pr.symbols).sort(), ['brandblusser', 'nooduitgang-rechts', 'u-bevindt-zich-hier', 'verzamelplaats']);
 });
+
+import { orthogonalize } from '../src/renderer/js/model.js';
+import { detectSkew, rotateFine } from '../src/renderer/js/imaging.js';
+
+test('route rechttrekken maakt alleen horizontale/verticale stukken', () => {
+  const out = orthogonalize([[0, 0], [50, 3], [52, 40], [90, 44], [140, 41]]);
+  for (let i = 1; i < out.length; i++) {
+    const dx = out[i][0] - out[i - 1][0], dy = out[i][1] - out[i - 1][1];
+    assert.ok(dx === 0 || dy === 0);
+  }
+  assert.deepEqual(out[0], [0, 0]);
+  assert.equal(out.length, 4); // twee horizontale stukken aan het eind samengevoegd
+});
+
+test('scheve tekening wordt rechtgezet', () => {
+  const w = 300, h = 200;
+  const g = new Uint8ClampedArray(w * h).fill(255);
+  for (let x = 20; x < 280; x++) { g[40 * w + x] = 0; g[160 * w + x] = 0; }
+  for (let y = 40; y < 161; y++) { g[y * w + 20] = 0; g[y * w + 279] = 0; g[y * w + 150] = 0; }
+  const tilted = rotateFine(g, w, h, 1, 4);
+  const a = detectSkew(tilted, w, h);
+  assert.ok(Math.abs(a + 4) < 0.3, 'hoek ' + a);
+});

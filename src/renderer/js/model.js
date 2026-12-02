@@ -263,3 +263,28 @@ export function usedSymbolIds(floor) {
   for (const it of floor.items) if (it.type === 'symbol' && !seen.includes(it.symbolId)) seen.push(it.symbolId);
   return seen;
 }
+
+/**
+ * Trekt een lijn (paginacoördinaten) recht: elk stuk wordt horizontaal of
+ * verticaal, opeenvolgende stukken in dezelfde richting worden samengevoegd.
+ */
+export function orthogonalize(pts) {
+  if (pts.length < 2) return pts.map((p) => [...p]);
+  const out = [[...pts[0]]];
+  let lastDir = null;
+  for (let i = 1; i < pts.length; i++) {
+    const prev = out[out.length - 1];
+    const dx = pts[i][0] - prev[0], dy = pts[i][1] - prev[1];
+    if (Math.hypot(dx, dy) < 1e-9) continue;
+    const dir = Math.abs(dx) >= Math.abs(dy) ? 'h' : 'v';
+    const np = dir === 'h' ? [pts[i][0], prev[1]] : [prev[0], pts[i][1]];
+    if (dir === lastDir && out.length > 1) {
+      out[out.length - 1] = dir === 'h' ? [np[0], out[out.length - 1][1]] : [out[out.length - 1][0], np[1]];
+    } else {
+      out.push(np);
+    }
+    lastDir = dir;
+  }
+  // Nul-lengte stukken weghalen
+  return out.filter((p, i) => i === 0 || Math.hypot(p[0] - out[i - 1][0], p[1] - out[i - 1][1]) > 1e-6);
+}
