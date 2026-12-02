@@ -937,17 +937,23 @@ async function retryEdit() {
 
 async function settingsDialog() {
   const s = state.settings;
+  s.ai = s.ai || { apiKey: '' };
   const nameIn = el('input', { type: 'text', placeholder: state.info.user });
   nameIn.value = s.userName || '';
+  const keyIn = el('input', { type: 'password', placeholder: 'sk-ant-…', autocomplete: 'off' });
+  keyIn.value = s.ai.apiKey || '';
   const ok = await modal({
     title: 'Instellingen',
     body: el('div', { class: 'form' },
       el('label', { class: 'field' }, el('span', {}, 'Jouw naam (zichtbaar voor collega\'s als je een project open hebt)'), nameIn),
+      el('label', { class: 'field' }, el('span', {}, 'API-sleutel voor AI-herkenning (optioneel, van console.anthropic.com)'), keyIn),
+      el('p', { class: 'hint' }, 'De sleutel wordt alleen op deze pc bewaard. Zonder sleutel werkt alles, behalve het herkennen van uitgangen en trappen met AI.'),
       el('p', { class: 'hint' }, `Versie ${state.info.version}. Je eigen symbolen en instellingen staan op deze pc in: ${state.info.userData || '-'}`)),
     buttons: [{ label: 'Annuleren', value: false }, { label: 'Opslaan', value: true, primary: true }],
   });
   if (!ok) return;
   s.userName = nameIn.value.trim();
+  s.ai.apiKey = keyIn.value.trim();
   await api.writeSettings(s);
   state.info = await api.appInfo();
   toast('Instellingen opgeslagen.');

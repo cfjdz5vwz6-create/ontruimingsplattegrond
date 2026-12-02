@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 const { LockManager, readLock } = require('./lock');
 const { createStores, atomicWrite } = require('./store');
+const { detectExits } = require('./ai');
 
 const PROJECT_EXT = 'ontruiming';
 let win = null;
@@ -193,6 +194,12 @@ function registerIpc() {
     const f = r.filePaths[0];
     const buf = fs.readFileSync(f);
     return { name: path.basename(f), ext: path.extname(f).slice(1).toLowerCase(), base64: buf.toString('base64') };
+  });
+
+  // ---------- AI-herkenning ----------
+  ipcMain.handle('ai:detect', (_e, base64) => {
+    const s = stores.settings.read();
+    return detectExits(s.ai && s.ai.apiKey, base64);
   });
 
   // ---------- PDF-export ----------
