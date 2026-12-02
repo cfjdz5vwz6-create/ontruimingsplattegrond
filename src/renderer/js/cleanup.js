@@ -1,6 +1,6 @@
 // Dialoogvenster "Ondergrond opschonen".
 import { el, modal } from './ui.js';
-import { processImage } from './imaging.js';
+import { processImage, detectSkew, toGray, warp, quadOutputSize } from './imaging.js';
 
 const PREVIEW_MAX = 1100;
 
@@ -21,6 +21,7 @@ export function defaultCleanupParams(w, h) {
   return {
     quad: [[0, 0], [w, 0], [w, h], [0, h]],
     rotate: 0,
+    angle: 0,
     mode: 'zwartwit',
     brightness: 0,
     contrast: 0,
@@ -37,7 +38,7 @@ export function defaultCleanupParams(w, h) {
  */
 export async function openCleanupDialog(img, startParams) {
   const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
-  const params = JSON.parse(JSON.stringify(startParams || defaultCleanupParams(iw, ih)));
+  const params = { angle: 0, ...JSON.parse(JSON.stringify(startParams || defaultCleanupParams(iw, ih))) };
   const small = imageToCanvas(img, PREVIEW_MAX);
   const smallData = small.canvas.getContext('2d').getImageData(0, 0, small.canvas.width, small.canvas.height);
 
@@ -97,6 +98,22 @@ export async function openCleanupDialog(img, startParams) {
     rotLabel);
   updateRot();
 
+  const angleSlider = slider('angle', 'Rechtzetten (fijn, graden)', -15, 15, 0.1);
+  const setAngle = (v) => {
+    params.angle = Math.round(v * 10) / 10;
+    angleSlider.querySelector('input').value = params.angle;
+    angleSlider.querySelector('output').textContent = String(params.angle);
+    schedule();
+  };
+  function autoDeskew() {
+    const f = small.factor;
+    const q = params.quad.map(([x, y]) => [x * f, y * f]);
+    let [ow, oh] = quadOutputSize(q);
+    const k = Math.min(1, 900 / Math.max(ow, oh));
+    ow = Math.max(1, Math.round(ow * k)); oh = Math.max(1, Math.round(oh * k));
+    const g = warp(toGray(smallData), smallData.width, smallData.height, 1, q, ow, oh);
+    setAngle(detectSkew(g, ow, oh));
+  }
   const bwControls = el('div', {}, slider('sensitivity', 'Gevoeligheid', 2, 40), slider('despeckle', 'Vlekjes verwijderen', 0, 300, 5),
     check('thicken', 'Lijnen iets dikker maken'), check('lineGray', 'Lijnen donkergrijs (symbolen vallen beter op)'));
   const toneControls = el('div', {}, slider('brightness', 'Helderheid', -60, 60), slider('contrast', 'Contrast', -50, 80));
@@ -112,8 +129,12 @@ export async function openCleanupDialog(img, startParams) {
     el('div', { class: 'row' },
       el('button', { type: 'button', onclick: () => { params.quad = [[0, 0], [iw, 0], [iw, ih], [0, ih]]; drawQuad(); schedule(); } }, 'Hele afbeelding'),
       el('button', { type: 'button', onclick: () => { autoQuad(); } }, 'Automatisch zoeken')),
-    el('h3', {}, '2. Draaien'),
+    el('h3', {}, '2. Draaien en rechtzetten'),
     rotRow,
+    angleSlider,
+    el('div', { class: 'row' },
+      el('button', { type: 'button', onclick: () => autoDeskew() }, '📐 Automatisch rechtzetten'),
+      el('button', { type: 'button', onclick: () => setAngle(0) }, 'Terug naar 0°')),
     el('h3', {}, '3. Opschonen'),
     modeSel,
     toneControls,

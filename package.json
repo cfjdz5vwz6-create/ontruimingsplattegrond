@@ -1,7 +1,7 @@
 {
   "name": "ontruimingsplattegrond",
   "productName": "Ontruimingsplattegrond",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Ontruimingsplattegronden maken volgens NEN 1414 / NEN-EN-ISO 7010",
   "main": "src/main/main.js",
   "author": "Hans",

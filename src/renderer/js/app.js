@@ -1,7 +1,7 @@
 // Hoofdprogramma: knoppen, zijbalken, projectbeheer, ongedaan maken.
 import { api } from './api.js';
 import {
-  newProject, newFloor, migrateProject, pruneProject, uid, defaultTemplate, PAGE_SIZES, computeLayout, pageDimensions,
+  newProject, newFloor, migrateProject, pruneProject, uid, defaultTemplate, PAGE_SIZES, computeLayout, pageDimensions, orthogonalize,
 } from './model.js';
 import { BUILTIN_SYMBOLS, CATEGORIES, symbolSvgDocument, importSymbolContent } from './symbols.js';
 import { floorSvgString, formatDate } from './render.js';
@@ -27,6 +27,8 @@ const state = {
   redo: [],
   current: null,
   routeDefaults: { width: 1.4, spacing: 25 },
+  straight: true,
+  erase: { size: 4, mode: 'brush' },
 };
 
 let editor = null;
@@ -135,7 +137,62 @@ const appApi = {
   addTextAt,
   editText,
   zoomBackground,
+  straightLines: () => state.straight,
+  eraseSettings: () => state.erase,
+  applyErase,
 };
+
+// ------------------------------------------------------------------
+// Rechttrekken en gummen
+// ------------------------------------------------------------------
+
+function straightenRoute(it) {
+  const view = editor.parts.view;
+  const page = it.points.map(([x, y]) => view.toPage(x, y));
+  it.points = orthogonalize(page).map(([x, y]) => view.toWorld(x, y));
+}
+
+function straightenRoutes(all) {
+  if (state.readOnly) return;
+  const floor = appApi.floor();
+  const sel = editor.selected();
+  const routes = all ? floor.items.filter((i) => i.type === 'route') : (sel && sel.type === 'route' ? [sel] : []);
+  if (!routes.length) { toast('Er zijn geen vluchtroutes om recht te trekken.'); return; }
+  routes.forEach(straightenRoute);
+  commit(routes.length > 1 ? 'Alle routes rechttrekken' : 'Route rechttrekken');
+  editor.render();
+  toast(routes.length > 1 ? `${routes.length} vluchtroutes rechtgetrokken.` : 'Vluchtroute rechtgetrokken.');
+}
+
+async function applyErase(shape) {
+  const floor = appApi.floor();
+  const bg = floor.background;
+  if (!bg || state.readOnly) return;
+  const img = await loadImage(state.project.assets[bg.assetId]);
+  const c = document.createElement('canvas');
+  c.width = bg.width; c.height = bg.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0, bg.width, bg.height);
+  ctx.fillStyle = '#fff';
+  ctx.strokeStyle = '#fff';
+  if (shape.kind === 'rect') {
+    ctx.fillRect(Math.min(shape.x1, shape.x2), Math.min(shape.y1, shape.y2), Math.abs(shape.x2 - shape.x1), Math.abs(shape.y2 - shape.y1));
+  } else {
+    ctx.lineWidth = shape.width;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    shape.points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    if (shape.points.length === 1) ctx.lineTo(shape.points[0][0] + 0.01, shape.points[0][1]);
+    ctx.stroke();
+  }
+  const jpeg = state.project.assets[bg.assetId].startsWith('data:image/jpeg');
+  const id = uid('a');
+  state.project.assets[id] = jpeg ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png');
+  floor.background = { ...bg, assetId: id, erased: true };
+  commit('Gummen');
+  editor.render();
+}
 
 function library() {
   return [...BUILTIN_SYMBOLS, ...state.userSymbols];
@@ -450,6 +507,23 @@ function renderProps(live = false) {
     return;
   }
   box.innerHTML = '';
+  if (editor && editor.tool === 'erase') {
+    const size = el('input', { type: 'range', min: 1, max: 30, step: 0.5 });
+    size.value = state.erase.size;
+    const out = el('output', {}, state.erase.size + ' mm');
+    size.addEventListener('input', () => { state.erase.size = Number(size.value); out.textContent = size.value + ' mm'; });
+    const seg = el('div', { class: 'seg' }, ...[['brush', '🧽 Vegen'], ['rect', '▭ Rechthoek wissen']].map(([v, l]) => {
+      const b = el('button', { type: 'button', class: state.erase.mode === v ? 'on' : '' }, l);
+      b.addEventListener('click', () => { state.erase.mode = v; renderProps(); });
+      return b;
+    }));
+    box.append(el('h3', {}, 'Gum'),
+      el('p', { class: 'hint' }, 'Veeg over teksten, maatvoering of andere details in de ondergrond om ze weg te halen. Met "Rechthoek wissen" sleep je een vak dat helemaal wit wordt. Ctrl+Z maakt het ongedaan.'),
+      seg,
+      state.erase.mode === 'brush' ? el('label', { class: 'field range' }, el('span', {}, 'Dikte gum ', out), size) : '',
+      el('div', { class: 'row' }, el('button', { onclick: () => editor.setTool('select') }, '✓ Klaar met gummen')));
+    return;
+  }
   if (!it) {
     box.append(el('p', { class: 'hint' }, 'Selecteer iets op de tekening om het aan te passen.'),
       el('p', { class: 'hint' }, 'Sneltoetsen: Delete = verwijderen, Ctrl+D = dupliceren, Ctrl+slepen = kopie maken, pijltjes = verschuiven, Ctrl+Z = ongedaan maken.'));
@@ -484,7 +558,9 @@ function renderProps(live = false) {
       num('width', 'Lijndikte (mm)', 0.3, 6, 0.1, () => { state.routeDefaults.width = it.width; }),
       num('spacing', 'Afstand tussen pijlen (mm)', 6, 150, 1, () => { state.routeDefaults.spacing = it.spacing; }),
       el('label', { class: 'check' }, dashed, ' Gestreepte lijn'),
-      el('div', { class: 'row' }, el('button', { disabled: ro, onclick: () => { it.points.reverse(); editor.render(); commit('Looprichting omdraaien'); } }, '⇄ Looprichting omdraaien')),
+      el('div', { class: 'row' },
+        el('button', { disabled: ro, onclick: () => straightenRoutes(false), title: 'Alle stukken horizontaal of verticaal maken' }, '⊾ Rechttrekken'),
+        el('button', { disabled: ro, onclick: () => { it.points.reverse(); editor.render(); commit('Looprichting omdraaien'); } }, '⇄ Looprichting omdraaien')),
       el('p', { class: 'hint' }, 'Sleep de vierkantjes om de route aan te passen. Sleep een rondje om een knik toe te voegen. Dubbelklik op een vierkantje om dat punt te verwijderen.'),
       buttons);
   } else if (it.type === 'text') {
@@ -550,14 +626,16 @@ function updateToolButtons(tool, symbolId) {
   document.querySelectorAll('[data-tool]').forEach((b) => b.classList.toggle('on', b.dataset.tool === tool));
   const hints = {
     select: 'Selecteren: klik op een onderdeel om het te kiezen; sleep om te verplaatsen. Sleep op een lege plek om de pagina te verschuiven, scroll om te zoomen.',
-    route: 'Vluchtroute: klik punt voor punt van de ruimte naar de uitgang. Dubbelklik, rechtermuisknop of Enter = klaar. Shift = rechte hoeken (45°). Esc = annuleren.',
+    route: 'Vluchtroute: klik punt voor punt van de ruimte naar de uitgang. Dubbelklik, rechtermuisknop of Enter = klaar. Met "Rechte lijnen" aan gaat alles horizontaal/verticaal (Shift = vrij). Esc = annuleren.',
     text: 'Tekst: klik op de plek waar de tekst moet komen.',
     place: 'Klik op de tekening om het symbool te plaatsen (Shift+klik = meerdere plaatsen). Esc = stoppen.',
+    erase: 'Gum: veeg over teksten of details in de ondergrond om ze weg te halen (of sleep een rechthoek). Ctrl+Z = ongedaan maken. Esc = stoppen.',
     bgmove: 'Tekening verschuiven: sleep de ondergrond binnen het kader; scroll om te vergroten/verkleinen. Alle symbolen schuiven mee.',
   };
   $('#status-hint').textContent = hints[tool] || '';
   if (tool !== 'place') renderLibrary();
   renderFloorPanel();
+  renderProps();
 }
 
 function refreshAll() {
@@ -639,6 +717,7 @@ async function loadBackground() {
 async function recleanBackground() {
   const floor = appApi.floor();
   if (!floor.background || !floor.background.originalAssetId || state.readOnly) return;
+  if (floor.background.erased && !(await confirmBox('Opnieuw opschonen', 'Opnieuw opschonen begint vanaf het origineel. Wat je met de gum hebt weggehaald, moet je daarna opnieuw wegvegen. Doorgaan?', 'Doorgaan'))) return;
   const img = await loadImage(state.project.assets[floor.background.originalAssetId]);
   const res = await openCleanupDialog(img, floor.background.cleanup);
   if (!res) return;
@@ -987,6 +1066,10 @@ function bindToolbar() {
   on('#btn-retry-edit', retryEdit);
   document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => editor.setTool(b.dataset.tool)));
   $('#lib-search').addEventListener('input', renderLibrary);
+  on('#btn-straighten-all', () => straightenRoutes(true));
+  const st = $('#chk-straight');
+  st.checked = state.straight;
+  st.addEventListener('change', () => { state.straight = st.checked; state.settings.straightLines = st.checked; api.writeSettings(state.settings); });
 }
 
 function ensureSymbol(id) {
@@ -1032,6 +1115,7 @@ function bindKeys() {
     if (k === 'v') editor.setTool('select');
     if (k === 'r' && !state.readOnly) editor.setTool('route');
     if (k === 't' && !state.readOnly) editor.setTool('text');
+    if (k === 'g' && !state.readOnly) editor.setTool('erase');
     if (k === '0') editor.fit();
     if (k === '+' || k === '=') editor.zoomBy(1 / 1.25);
     if (k === '-') editor.zoomBy(1.25);
@@ -1044,6 +1128,7 @@ function bindKeys() {
 async function start() {
   state.info = await api.appInfo();
   state.settings = await api.readSettings();
+  if (state.settings.straightLines === false) state.straight = false;
   const lib = await api.readSymbols();
   state.userSymbols = (lib && lib.symbols) || [];
   state.project = newProject(state.settings.template || undefined);
