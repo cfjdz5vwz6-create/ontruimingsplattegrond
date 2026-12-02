@@ -1,0 +1,58 @@
+{
+  "name": "ontruimingsplattegrond",
+  "productName": "Ontruimingsplattegrond",
+  "version": "0.1.0",
+  "description": "Ontruimingsplattegronden maken volgens NEN 1414 / NEN-EN-ISO 7010",
+  "main": "src/main/main.js",
+  "author": "Hans",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test test/*.js test/*.mjs",
+    "dist": "electron-builder --win nsis --publish never"
+  },
+  "build": {
+    "appId": "nl.ontruimingsplattegrond.app",
+    "productName": "Ontruimingsplattegrond",
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "fileAssociations": [
+      {
+        "ext": "ontruiming",
+        "name": "Ontruimingsplattegrond-project",
+        "description": "Ontruimingsplattegrond-project"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Ontruimingsplattegrond-Setup-${version}.${ext}",
+      "shortcutName": "Ontruimingsplattegrond",
+      "createDesktopShortcut": true
+    },
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0"
+  }
+}
